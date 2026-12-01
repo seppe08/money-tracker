@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Link, router, useFocusEffect } from 'expo-router';
 
 import {
+  type AuthedRequester,
   errorMessage,
   exportTransactionsCsvRequest,
   fetchCategories,
@@ -102,6 +103,8 @@ export default function TransactionsScreen() {
 
   const isFetchingMoreRef = useRef(false);
   const lastLoadedRevision = useRef(0);
+  const currentQueryKeyRef = useRef(currentQueryKey);
+  currentQueryKeyRef.current = currentQueryKey;
 
   // Debounce search input by 300ms
   useEffect(() => {
@@ -135,7 +138,7 @@ export default function TransactionsScreen() {
 
   // Initial fetch and fetch when filters change
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
     if (isDateRangeInvalid) {
       return;
@@ -152,9 +155,12 @@ export default function TransactionsScreen() {
       sort,
     };
 
-    fetchTransactions(query, authedRequest)
+    const signalRequester: AuthedRequester = (path, options) =>
+      authedRequest(path, { ...options, signal: controller.signal });
+
+    fetchTransactions(query, signalRequester)
       .then((data) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setDataState({
           queryKey: currentQueryKey,
           items: data.items,
@@ -164,7 +170,7 @@ export default function TransactionsScreen() {
         setError(null);
       })
       .catch((err) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setError(errorMessage(err));
         setDataState({
           queryKey: currentQueryKey,
@@ -174,7 +180,7 @@ export default function TransactionsScreen() {
       });
 
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [
     authedRequest,
@@ -205,6 +211,7 @@ export default function TransactionsScreen() {
       return;
     }
 
+    const queryKeyAtStart = currentQueryKey;
     isFetchingMoreRef.current = true;
     setLoadingMore(true);
 
@@ -221,12 +228,15 @@ export default function TransactionsScreen() {
       };
 
       const data = await fetchTransactions(query, authedRequest);
+      if (currentQueryKeyRef.current !== queryKeyAtStart) {
+        return;
+      }
       setDataState((prev) => {
         const prevItems = prev?.items ?? [];
         const existingIds = new Set(prevItems.map((t) => t.id));
         const fresh = data.items.filter((t) => !existingIds.has(t.id));
         return {
-          queryKey: currentQueryKey,
+          queryKey: queryKeyAtStart,
           items: [...prevItems, ...fresh],
           total: data.total,
         };
@@ -237,7 +247,9 @@ export default function TransactionsScreen() {
         setHasMore(false);
       }
     } catch (err) {
-      setError(errorMessage(err));
+      if (currentQueryKeyRef.current === queryKeyAtStart) {
+        setError(errorMessage(err));
+      }
     } finally {
       setLoadingMore(false);
       isFetchingMoreRef.current = false;
@@ -262,6 +274,7 @@ export default function TransactionsScreen() {
 
   // Pull to refresh handler
   const handleRefresh = useCallback(async () => {
+    const queryKeyAtStart = currentQueryKey;
     setRefreshing(true);
     setError(null);
 
@@ -291,14 +304,19 @@ export default function TransactionsScreen() {
       };
 
       const data = await fetchTransactions(query, authedRequest);
+      if (currentQueryKeyRef.current !== queryKeyAtStart) {
+        return;
+      }
       setDataState({
-        queryKey: currentQueryKey,
+        queryKey: queryKeyAtStart,
         items: data.items,
         total: data.total,
       });
       setHasMore(data.items.length < data.total && data.items.length >= PAGE_SIZE);
     } catch (err) {
-      setError(errorMessage(err));
+      if (currentQueryKeyRef.current === queryKeyAtStart) {
+        setError(errorMessage(err));
+      }
     } finally {
       setRefreshing(false);
     }

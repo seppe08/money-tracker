@@ -18,6 +18,14 @@ import { emitTransactionCreated } from '@/utils/transaction-events';
 export default function AddTransactionScreen() {
   const { authedRequest } = useAuth();
 
+  const navigateBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/');
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView
@@ -29,7 +37,7 @@ export default function AddTransactionScreen() {
           <Pressable
             accessibilityLabel="Cancel"
             accessibilityRole="button"
-            onPress={() => router.back()}
+            onPress={navigateBack}
             style={({ pressed }) => [
               styles.cancelButton,
               pressed && styles.pressed,
@@ -44,7 +52,7 @@ export default function AddTransactionScreen() {
           onSubmit={async (values) => {
             await createTransactionRequest(values, authedRequest);
             emitTransactionCreated();
-            router.back();
+            navigateBack();
           }}
         />
       </KeyboardAvoidingView>

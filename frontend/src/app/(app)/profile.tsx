@@ -13,13 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
-import {
-  changePasswordRequest,
-  deleteAccountRequest,
-  errorMessage,
-  logoutAllRequest,
-  updateProfileRequest,
-} from '@/api/client';
+import { errorMessage } from '@/api/client';
 import { useAuth } from '@/auth/AuthContext';
 import { FormError } from '@/components/FormError';
 import { FormField } from '@/components/FormField';
@@ -39,7 +33,7 @@ const CURRENCIES = [
 ];
 
 export default function ProfileScreen() {
-  const { user, authedRequest, signOut, logoutAll, updateProfile } = useAuth();
+  const { user, signOut, logoutAll, updateProfile, changePassword, deleteAccount } = useAuth();
 
   // Profile details state
   const [displayName, setDisplayName] = useState(user?.display_name ?? '');
@@ -80,18 +74,14 @@ export default function ProfileScreen() {
     setProfileSuccess(null);
 
     try {
-      const updated = await updateProfileRequest(
-        { display_name: trimmed, currency: selectedCurrency },
-        authedRequest,
-      );
-      await updateProfile({ displayName: updated.display_name, currency: updated.currency });
+      await updateProfile({ displayName: trimmed, currency: selectedCurrency });
       setProfileSuccess('Profile updated successfully.');
     } catch (err) {
       setProfileError(errorMessage(err));
     } finally {
       setSavingProfile(false);
     }
-  }, [authedRequest, displayName, selectedCurrency, updateProfile]);
+  }, [displayName, selectedCurrency, updateProfile]);
 
   const handleChangePassword = useCallback(async () => {
     if (!currentPassword) {
@@ -115,29 +105,20 @@ export default function ProfileScreen() {
     setPasswordError(null);
 
     try {
-      await changePasswordRequest(
-        { current_password: currentPassword, new_password: newPassword },
-        authedRequest,
-      );
-      // The API revokes all sessions on password change
-      await signOut();
-      router.replace('/login');
+      await changePassword(currentPassword, newPassword);
     } catch (err) {
       setPasswordError(errorMessage(err));
       setChangingPassword(false);
     }
-  }, [authedRequest, currentPassword, newPassword, confirmPassword, signOut]);
+  }, [changePassword, currentPassword, newPassword, confirmPassword]);
 
   const handleLogoutAll = useCallback(async () => {
     const execute = async () => {
       setLoggingOutAll(true);
       try {
-        await logoutAllRequest(authedRequest);
-      } catch {
-        // Continue clearing local session regardless
-      } finally {
         await logoutAll();
-        router.replace('/login');
+      } finally {
+        setLoggingOutAll(false);
       }
     };
 
@@ -155,7 +136,7 @@ export default function ProfileScreen() {
         ],
       );
     }
-  }, [authedRequest, logoutAll]);
+  }, [logoutAll]);
 
   const handleDeleteAccount = useCallback(async () => {
     if (!deletePassword) {
@@ -167,14 +148,12 @@ export default function ProfileScreen() {
     setDeleteError(null);
 
     try {
-      await deleteAccountRequest(deletePassword, authedRequest);
-      await signOut();
-      router.replace('/login');
+      await deleteAccount(deletePassword);
     } catch (err) {
       setDeleteError(errorMessage(err));
       setDeletingAccount(false);
     }
-  }, [authedRequest, deletePassword, signOut]);
+  }, [deleteAccount, deletePassword]);
 
   const handleBack = () => {
     if (router.canGoBack()) {

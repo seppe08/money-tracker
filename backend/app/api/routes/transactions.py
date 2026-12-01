@@ -5,7 +5,17 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.responses import StreamingResponse
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.sql.elements import ColumnElement
@@ -197,6 +207,7 @@ async def create_transaction(
     payload: TransactionCreate,
     current_user: CurrentUser,
     db: DbSession,
+    request: Request,
     response: Response,
 ) -> Transaction:
     # user_id is taken from the token, never from the request body.
@@ -204,7 +215,9 @@ async def create_transaction(
     db.add(transaction)
     await db.commit()
     await db.refresh(transaction)
-    response.headers["Location"] = f"{router.prefix}/{transaction.id}"
+    response.headers["Location"] = request.url_for(
+        "read_transaction", transaction_id=transaction.id
+    ).path
     return transaction
 
 
@@ -445,12 +458,6 @@ async def update_transaction(
     db: DbSession,
 ) -> Transaction:
     changes = payload.model_dump(exclude_unset=True)
-    # description/amount cannot be null in the database; ignore explicit nulls
-    # for them while still allowing `category` to be cleared.
-    for field in ("description", "amount", "occurred_on"):
-        if field in changes and changes[field] is None:
-            changes.pop(field)
-
     for field, value in changes.items():
         setattr(transaction, field, value)
 

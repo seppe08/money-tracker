@@ -1,11 +1,15 @@
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # Numeric(12, 2) allows up to 9,999,999,999.99.
 MAX_ABSOLUTE_AMOUNT = Decimal("9999999999.99")
+
+
+def _today_utc() -> date:
+    return datetime.now(UTC).date()
 
 
 def _validate_amount(value: Decimal) -> Decimal:
@@ -27,7 +31,7 @@ class TransactionBase(BaseModel):
     description: str = Field(min_length=1, max_length=200)
     amount: Decimal = Field(max_digits=12, decimal_places=2, allow_inf_nan=False)
     category: str | None = Field(default=None, max_length=50)
-    occurred_on: date = Field(default_factory=date.today)
+    occurred_on: date = Field(default_factory=_today_utc)
 
     @field_validator("description")
     @classmethod
@@ -79,6 +83,13 @@ class TransactionUpdate(BaseModel):
     @classmethod
     def validate_amount(cls, value: Decimal | None) -> Decimal | None:
         return None if value is None else _validate_amount(value)
+
+    @model_validator(mode="after")
+    def reject_null_required_fields(self) -> TransactionUpdate:
+        for field in ("description", "amount", "occurred_on"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null")
+        return self
 
 
 class TransactionRead(TransactionBase):

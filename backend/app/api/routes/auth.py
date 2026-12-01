@@ -32,6 +32,7 @@ async def register(payload: RegisterRequest, db: DbSession) -> AuthResponse:
             email=payload.normalized_email(),
             password=payload.password,
             display_name=payload.display_name,
+            commit=False,
         )
     except EmailAlreadyRegisteredError as exc:
         raise HTTPException(
@@ -40,6 +41,7 @@ async def register(payload: RegisterRequest, db: DbSession) -> AuthResponse:
         ) from exc
 
     pair = await auth_service.issue_token_pair(db=db, user=user)
+    await db.refresh(user)
     return AuthResponse(**pair.model_dump(), user=UserRead.model_validate(user))
 
 

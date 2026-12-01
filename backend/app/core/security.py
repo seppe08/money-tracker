@@ -30,6 +30,27 @@ password_hasher = PasswordHash.recommended()
 # unknown emails, so latency does not reveal which accounts are registered.
 _DUMMY_HASH = password_hasher.hash("dummy-password-for-timing-equalisation")
 
+# A tiny denylist catches the most obvious choices; the real defence is the
+# 12-character minimum and Argon2id hashing.
+_COMMON_PASSWORDS = {
+    "123456789012",
+    "password1234",
+    "passwordpassword",
+    "qwertyuiop12",
+    "letmein12345",
+    "iloveyou1234",
+    "adminadmin12",
+    "welcome12345",
+}
+
+
+def validate_password_strength(value: str) -> str:
+    if value.lower() in _COMMON_PASSWORDS:
+        raise ValueError("Choose a less common password")
+    if len(set(value)) < 4:
+        raise ValueError("Password must contain more than a few distinct characters")
+    return value
+
 
 class TokenError(Exception):
     """Raised when a JWT is malformed, expired, or fails claim validation."""

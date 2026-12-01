@@ -29,9 +29,10 @@ export function errorMessage(error: unknown): string {
   return 'Something went wrong. Please try again.';
 }
 
-export function buildQueryString(
-  query: Record<string, string | number | boolean | null | undefined>,
-): string {
+export type QueryValue = string | number | boolean | null | undefined;
+export type QueryParams = Record<string, QueryValue>;
+
+export function buildQueryString(query: QueryParams): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined && value !== null && value !== '') {
@@ -40,4 +41,9 @@ export function buildQueryString(
   }
   const serialized = params.toString();
   return serialized ? `?${serialized}` : '';
+}
+
+export function buildRequestUrl(baseUrl: string, path: string, query?: QueryParams): string {
+  const queryString = query ? buildQueryString(query) : '';
+  return `${baseUrl}${path}${queryString}`;
 }

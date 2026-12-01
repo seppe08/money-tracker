@@ -1,7 +1,13 @@
 import { API_URL } from '@/api/api-url';
-import { ApiError, buildQueryString, errorMessage } from './errors';
+import {
+  ApiError,
+  buildQueryString,
+  buildRequestUrl,
+  errorMessage,
+  type QueryParams,
+} from './errors';
 
-export { API_URL, ApiError, buildQueryString, errorMessage };
+export { API_URL, ApiError, buildQueryString, buildRequestUrl, errorMessage };
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 
@@ -184,7 +190,7 @@ export type RequestOptions = {
   body?: unknown;
   formData?: FormData;
   token?: string;
-  query?: Record<string, string | number | boolean | null | undefined>;
+  query?: QueryParams;
   signal?: AbortSignal;
   timeoutMs?: number;
 };
@@ -228,8 +234,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     headers['Content-Type'] = 'application/json';
   }
 
-  const query = options.query ? buildQueryString(options.query) : '';
-  const url = `${API_URL}${path}${query ? `?${query}` : ''}`;
+  const url = buildRequestUrl(API_URL, path, options.query);
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
@@ -318,29 +323,30 @@ export function fetchHealth(): Promise<HealthResponse> {
   return request<HealthResponse>('/api/v1/health', { method: 'GET' });
 }
 
+function sendWithAuth<T>(
+  tokenOrRequester: string | AuthedRequester | undefined,
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  if (typeof tokenOrRequester === 'function') {
+    return tokenOrRequester<T>(path, options);
+  }
+  return request<T>(path, { ...options, token: tokenOrRequester });
+}
+
 export function fetchCurrentUser(
   tokenOrRequester: string | AuthedRequester,
 ): Promise<User> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<User>('/api/v1/users/me');
-  }
-  return request<User>('/api/v1/users/me', { token: tokenOrRequester });
+  return sendWithAuth<User>(tokenOrRequester, '/api/v1/users/me');
 }
 
 export function updateProfileRequest(
   input: { display_name?: string; currency?: string },
   tokenOrRequester: string | AuthedRequester,
 ): Promise<User> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<User>('/api/v1/users/me', {
-      method: 'PATCH',
-      body: input,
-    });
-  }
-  return request<User>('/api/v1/users/me', {
+  return sendWithAuth<User>(tokenOrRequester, '/api/v1/users/me', {
     method: 'PATCH',
     body: input,
-    token: tokenOrRequester,
   });
 }
 
@@ -348,16 +354,9 @@ export function changePasswordRequest(
   input: { current_password: string; new_password: string },
   tokenOrRequester: string | AuthedRequester,
 ): Promise<void> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<void>('/api/v1/users/me/password', {
-      method: 'POST',
-      body: input,
-    });
-  }
-  return request<void>('/api/v1/users/me/password', {
+  return sendWithAuth<void>(tokenOrRequester, '/api/v1/users/me/password', {
     method: 'POST',
     body: input,
-    token: tokenOrRequester,
   });
 }
 
@@ -365,30 +364,17 @@ export function deleteAccountRequest(
   password: string,
   tokenOrRequester: string | AuthedRequester,
 ): Promise<void> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<void>('/api/v1/users/me', {
-      method: 'DELETE',
-      body: { password },
-    });
-  }
-  return request<void>('/api/v1/users/me', {
+  return sendWithAuth<void>(tokenOrRequester, '/api/v1/users/me', {
     method: 'DELETE',
     body: { password },
-    token: tokenOrRequester,
   });
 }
 
 export function logoutAllRequest(
   tokenOrRequester: string | AuthedRequester,
 ): Promise<void> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<void>('/api/v1/auth/logout-all', {
-      method: 'POST',
-    });
-  }
-  return request<void>('/api/v1/auth/logout-all', {
+  return sendWithAuth<void>(tokenOrRequester, '/api/v1/auth/logout-all', {
     method: 'POST',
-    token: tokenOrRequester,
   });
 }
 
@@ -396,14 +382,8 @@ export function fetchTransactions(
   query: TransactionQuery,
   tokenOrRequester: string | AuthedRequester,
 ): Promise<TransactionList> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<TransactionList>('/api/v1/transactions', {
-      query: query as Record<string, string | number | undefined>,
-    });
-  }
-  return request<TransactionList>('/api/v1/transactions', {
-    token: tokenOrRequester,
-    query: query as Record<string, string | number | undefined>,
+  return sendWithAuth<TransactionList>(tokenOrRequester, '/api/v1/transactions', {
+    query,
   });
 }
 
@@ -411,28 +391,19 @@ export function fetchTransaction(
   id: string,
   tokenOrRequester: string | AuthedRequester,
 ): Promise<Transaction> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<Transaction>(`/api/v1/transactions/${encodeURIComponent(id)}`);
-  }
-  return request<Transaction>(`/api/v1/transactions/${encodeURIComponent(id)}`, {
-    token: tokenOrRequester,
-  });
+  return sendWithAuth<Transaction>(
+    tokenOrRequester,
+    `/api/v1/transactions/${encodeURIComponent(id)}`,
+  );
 }
 
 export function createTransactionRequest(
   input: TransactionInput,
   tokenOrRequester: string | AuthedRequester,
 ): Promise<Transaction> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<Transaction>('/api/v1/transactions', {
-      method: 'POST',
-      body: input,
-    });
-  }
-  return request<Transaction>('/api/v1/transactions', {
+  return sendWithAuth<Transaction>(tokenOrRequester, '/api/v1/transactions', {
     method: 'POST',
     body: input,
-    token: tokenOrRequester,
   });
 }
 
@@ -441,72 +412,50 @@ export function updateTransactionRequest(
   input: TransactionUpdateInput,
   tokenOrRequester: string | AuthedRequester,
 ): Promise<Transaction> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<Transaction>(`/api/v1/transactions/${encodeURIComponent(id)}`, {
+  return sendWithAuth<Transaction>(
+    tokenOrRequester,
+    `/api/v1/transactions/${encodeURIComponent(id)}`,
+    {
       method: 'PATCH',
       body: input,
-    });
-  }
-  return request<Transaction>(`/api/v1/transactions/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    body: input,
-    token: tokenOrRequester,
-  });
+    },
+  );
 }
 
 export function deleteTransactionRequest(
   id: string,
   tokenOrRequester: string | AuthedRequester,
 ): Promise<void> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<void>(`/api/v1/transactions/${encodeURIComponent(id)}`, {
+  return sendWithAuth<void>(
+    tokenOrRequester,
+    `/api/v1/transactions/${encodeURIComponent(id)}`,
+    {
       method: 'DELETE',
-    });
-  }
-  return request<void>(`/api/v1/transactions/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-    token: tokenOrRequester,
-  });
+    },
+  );
 }
 
 export function fetchTransactionSummary(
   query: TransactionQuery,
   tokenOrRequester: string | AuthedRequester,
 ): Promise<TransactionSummary> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<TransactionSummary>('/api/v1/transactions/summary', {
-      query: query as Record<string, string | number | undefined>,
-    });
-  }
-  return request<TransactionSummary>('/api/v1/transactions/summary', {
-    token: tokenOrRequester,
-    query: query as Record<string, string | number | undefined>,
+  return sendWithAuth<TransactionSummary>(tokenOrRequester, '/api/v1/transactions/summary', {
+    query,
   });
 }
 
 export function fetchCategories(
   tokenOrRequester: string | AuthedRequester,
 ): Promise<string[]> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<string[]>('/api/v1/transactions/categories');
-  }
-  return request<string[]>('/api/v1/transactions/categories', {
-    token: tokenOrRequester,
-  });
+  return sendWithAuth<string[]>(tokenOrRequester, '/api/v1/transactions/categories');
 }
 
 export function fetchCategoryAnalytics(
   query: { from_date?: string; to_date?: string },
   tokenOrRequester: string | AuthedRequester,
 ): Promise<CategoryAnalyticsResponse> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<CategoryAnalyticsResponse>('/api/v1/analytics/categories', {
-      query: query as Record<string, string | number | undefined>,
-    });
-  }
-  return request<CategoryAnalyticsResponse>('/api/v1/analytics/categories', {
-    token: tokenOrRequester,
-    query: query as Record<string, string | number | undefined>,
+  return sendWithAuth<CategoryAnalyticsResponse>(tokenOrRequester, '/api/v1/analytics/categories', {
+    query,
   });
 }
 
@@ -514,13 +463,7 @@ export function fetchMonthlyAnalytics(
   months: number,
   tokenOrRequester: string | AuthedRequester,
 ): Promise<MonthlyAnalyticsResponse> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<MonthlyAnalyticsResponse>('/api/v1/analytics/monthly', {
-      query: { months },
-    });
-  }
-  return request<MonthlyAnalyticsResponse>('/api/v1/analytics/monthly', {
-    token: tokenOrRequester,
+  return sendWithAuth<MonthlyAnalyticsResponse>(tokenOrRequester, '/api/v1/analytics/monthly', {
     query: { months },
   });
 }
@@ -529,14 +472,8 @@ export function exportTransactionsCsvRequest(
   query: TransactionQuery,
   tokenOrRequester: string | AuthedRequester,
 ): Promise<string> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<string>('/api/v1/transactions/export', {
-      query: query as Record<string, string | number | undefined>,
-    });
-  }
-  return request<string>('/api/v1/transactions/export', {
-    token: tokenOrRequester,
-    query: query as Record<string, string | number | undefined>,
+  return sendWithAuth<string>(tokenOrRequester, '/api/v1/transactions/export', {
+    query,
   });
 }
 
@@ -544,16 +481,9 @@ export function importTransactionsCsvRequest(
   formData: FormData,
   tokenOrRequester: string | AuthedRequester,
 ): Promise<TransactionImportResult> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<TransactionImportResult>('/api/v1/transactions/import', {
-      method: 'POST',
-      formData,
-    });
-  }
-  return request<TransactionImportResult>('/api/v1/transactions/import', {
+  return sendWithAuth<TransactionImportResult>(tokenOrRequester, '/api/v1/transactions/import', {
     method: 'POST',
     formData,
-    token: tokenOrRequester,
   });
 }
 
@@ -561,15 +491,8 @@ export function fetchBudgets(
   month: string | undefined,
   tokenOrRequester: string | AuthedRequester,
 ): Promise<BudgetListResponse> {
-  const query = month ? { month } : undefined;
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<BudgetListResponse>('/api/v1/budgets', {
-      query,
-    });
-  }
-  return request<BudgetListResponse>('/api/v1/budgets', {
-    token: tokenOrRequester,
-    query,
+  return sendWithAuth<BudgetListResponse>(tokenOrRequester, '/api/v1/budgets', {
+    query: month ? { month } : undefined,
   });
 }
 
@@ -577,16 +500,9 @@ export function createBudgetRequest(
   input: BudgetCreateInput,
   tokenOrRequester: string | AuthedRequester,
 ): Promise<BudgetWithSpend> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<BudgetWithSpend>('/api/v1/budgets', {
-      method: 'POST',
-      body: input,
-    });
-  }
-  return request<BudgetWithSpend>('/api/v1/budgets', {
+  return sendWithAuth<BudgetWithSpend>(tokenOrRequester, '/api/v1/budgets', {
     method: 'POST',
     body: input,
-    token: tokenOrRequester,
   });
 }
 
@@ -595,16 +511,9 @@ export function updateBudgetRequest(
   input: BudgetUpdateInput,
   tokenOrRequester: string | AuthedRequester,
 ): Promise<BudgetWithSpend> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<BudgetWithSpend>(`/api/v1/budgets/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      body: input,
-    });
-  }
-  return request<BudgetWithSpend>(`/api/v1/budgets/${encodeURIComponent(id)}`, {
+  return sendWithAuth<BudgetWithSpend>(tokenOrRequester, `/api/v1/budgets/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     body: input,
-    token: tokenOrRequester,
   });
 }
 
@@ -612,14 +521,8 @@ export function deleteBudgetRequest(
   id: string,
   tokenOrRequester: string | AuthedRequester,
 ): Promise<void> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<void>(`/api/v1/budgets/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    });
-  }
-  return request<void>(`/api/v1/budgets/${encodeURIComponent(id)}`, {
+  return sendWithAuth<void>(tokenOrRequester, `/api/v1/budgets/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    token: tokenOrRequester,
   });
 }
 
@@ -627,13 +530,8 @@ export function fetchRecurringTransactions(
   isActive?: boolean,
   tokenOrRequester?: string | AuthedRequester,
 ): Promise<RecurringTransaction[]> {
-  const query = isActive !== undefined ? { is_active: isActive } : undefined;
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<RecurringTransaction[]>('/api/v1/recurring', { query });
-  }
-  return request<RecurringTransaction[]>('/api/v1/recurring', {
-    token: tokenOrRequester,
-    query,
+  return sendWithAuth<RecurringTransaction[]>(tokenOrRequester, '/api/v1/recurring', {
+    query: isActive !== undefined ? { is_active: isActive } : undefined,
   });
 }
 
@@ -641,16 +539,9 @@ export function createRecurringRequest(
   input: RecurringCreateInput,
   tokenOrRequester?: string | AuthedRequester,
 ): Promise<RecurringTransaction> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<RecurringTransaction>('/api/v1/recurring', {
-      method: 'POST',
-      body: input,
-    });
-  }
-  return request<RecurringTransaction>('/api/v1/recurring', {
+  return sendWithAuth<RecurringTransaction>(tokenOrRequester, '/api/v1/recurring', {
     method: 'POST',
     body: input,
-    token: tokenOrRequester,
   });
 }
 
@@ -659,31 +550,22 @@ export function updateRecurringRequest(
   input: RecurringUpdateInput,
   tokenOrRequester?: string | AuthedRequester,
 ): Promise<RecurringTransaction> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<RecurringTransaction>(`/api/v1/recurring/${encodeURIComponent(id)}`, {
+  return sendWithAuth<RecurringTransaction>(
+    tokenOrRequester,
+    `/api/v1/recurring/${encodeURIComponent(id)}`,
+    {
       method: 'PATCH',
       body: input,
-    });
-  }
-  return request<RecurringTransaction>(`/api/v1/recurring/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    body: input,
-    token: tokenOrRequester,
-  });
+    },
+  );
 }
 
 export function deleteRecurringRequest(
   id: string,
   tokenOrRequester?: string | AuthedRequester,
 ): Promise<void> {
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<void>(`/api/v1/recurring/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    });
-  }
-  return request<void>(`/api/v1/recurring/${encodeURIComponent(id)}`, {
+  return sendWithAuth<void>(tokenOrRequester, `/api/v1/recurring/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    token: tokenOrRequester,
   });
 }
 
@@ -691,17 +573,9 @@ export function processRecurringRequest(
   targetDate?: string,
   tokenOrRequester?: string | AuthedRequester,
 ): Promise<RecurringProcessResult> {
-  const query = targetDate ? { target_date: targetDate } : undefined;
-  if (typeof tokenOrRequester === 'function') {
-    return tokenOrRequester<RecurringProcessResult>('/api/v1/recurring/process', {
-      method: 'POST',
-      query,
-    });
-  }
-  return request<RecurringProcessResult>('/api/v1/recurring/process', {
+  return sendWithAuth<RecurringProcessResult>(tokenOrRequester, '/api/v1/recurring/process', {
     method: 'POST',
-    query,
-    token: tokenOrRequester,
+    query: targetDate ? { target_date: targetDate } : undefined,
   });
 }
 

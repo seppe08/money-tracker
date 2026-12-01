@@ -49,7 +49,14 @@ class PasswordReuseError(Exception):
     pass
 
 
-async def register_user(*, db: AsyncSession, email: str, password: str, display_name: str) -> User:
+async def register_user(
+    *,
+    db: AsyncSession,
+    email: str,
+    password: str,
+    display_name: str,
+    commit: bool = True,
+) -> User:
     normalized_email = email.strip().lower()
     existing = await db.scalar(select(User.id).where(User.email == normalized_email))
     if existing is not None:
@@ -63,13 +70,17 @@ async def register_user(*, db: AsyncSession, email: str, password: str, display_
     db.add(user)
 
     try:
-        await db.commit()
+        if commit:
+            await db.commit()
+        else:
+            await db.flush()
     except IntegrityError as exc:
         # Handles the race where two requests register the same email at once.
         await db.rollback()
         raise EmailAlreadyRegisteredError from exc
 
-    await db.refresh(user)
+    if commit:
+        await db.refresh(user)
     return user
 
 

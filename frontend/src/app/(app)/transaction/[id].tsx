@@ -71,6 +71,14 @@ export default function EditTransactionScreen() {
     };
   }, [authedRequest, transactionId]);
 
+  const navigateBack = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/');
+    }
+  }, []);
+
   const handleSave = useCallback(
     async (
       _values: TransactionInput,
@@ -85,29 +93,28 @@ export default function EditTransactionScreen() {
           authedRequest,
         );
         emitTransactionUpdated();
-        router.back();
+        navigateBack();
       } catch (err) {
         if (err instanceof ApiError && err.status === 404) {
           emitTransactionDeleted();
           const message = 'This transaction was deleted';
-          Alert.alert('Notice', message, [
-            {
-              text: 'OK',
-              onPress: () => {
-                router.back();
-              },
-            },
-          ]);
           if (Platform.OS === 'web') {
             window.alert(message);
-            router.back();
+            navigateBack();
+          } else {
+            Alert.alert('Notice', message, [
+              {
+                text: 'OK',
+                onPress: navigateBack,
+              },
+            ]);
           }
-          throw new Error(message);
+          return;
         }
         throw err;
       }
     },
-    [authedRequest, transactionId],
+    [authedRequest, navigateBack, transactionId],
   );
 
   const executeDelete = useCallback(async () => {
@@ -117,42 +124,43 @@ export default function EditTransactionScreen() {
     try {
       await deleteTransactionRequest(transactionId, authedRequest);
       emitTransactionDeleted();
-      router.back();
+      navigateBack();
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
         emitTransactionDeleted();
-        router.back();
+        navigateBack();
         return;
       }
       const message = errorMessage(err);
-      Alert.alert('Error', message);
       if (Platform.OS === 'web') {
         window.alert(message);
+      } else {
+        Alert.alert('Error', message);
       }
     } finally {
       setIsDeleting(false);
     }
-  }, [authedRequest, transactionId]);
+  }, [authedRequest, navigateBack, transactionId]);
 
   const confirmDelete = useCallback(() => {
     const title = 'Delete Transaction';
     const message = 'Are you sure you want to delete this transaction?';
 
-    Alert.alert(title, message, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          void executeDelete();
-        },
-      },
-    ]);
-
     if (Platform.OS === 'web') {
       if (window.confirm(message)) {
         void executeDelete();
       }
+    } else {
+      Alert.alert(title, message, [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            void executeDelete();
+          },
+        },
+      ]);
     }
   }, [executeDelete]);
 
@@ -164,7 +172,7 @@ export default function EditTransactionScreen() {
           <Pressable
             accessibilityLabel="Cancel"
             accessibilityRole="button"
-            onPress={() => router.back()}
+            onPress={navigateBack}
             style={({ pressed }) => [
               styles.cancelButton,
               pressed && styles.pressed,
@@ -188,7 +196,7 @@ export default function EditTransactionScreen() {
           <Pressable
             accessibilityLabel="Cancel"
             accessibilityRole="button"
-            onPress={() => router.back()}
+            onPress={navigateBack}
             style={({ pressed }) => [
               styles.cancelButton,
               pressed && styles.pressed,
@@ -203,7 +211,7 @@ export default function EditTransactionScreen() {
           </Text>
           <Pressable
             accessibilityRole="button"
-            onPress={() => router.back()}
+            onPress={navigateBack}
             style={({ pressed }) => [
               styles.backButton,
               pressed && styles.pressed,
@@ -227,7 +235,7 @@ export default function EditTransactionScreen() {
           <Pressable
             accessibilityLabel="Cancel"
             accessibilityRole="button"
-            onPress={() => router.back()}
+            onPress={navigateBack}
             style={({ pressed }) => [
               styles.cancelButton,
               pressed && styles.pressed,

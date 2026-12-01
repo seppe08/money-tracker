@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
+  type AuthedRequester,
   errorMessage,
   fetchTransactionSummary,
   type TransactionQuery,
@@ -13,7 +14,8 @@ export function useTransactionSummary(query?: TransactionQuery) {
   const [summary, setSummary] = useState<TransactionSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
+  const requestSeqRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const limit = query?.limit;
   const offset = query?.offset;
@@ -24,7 +26,7 @@ export function useTransactionSummary(query?: TransactionQuery) {
   const to_date = query?.to_date;
   const sort = query?.sort;
 
-  const memoizedQuery = useMemo(
+  const memoizedQuery = useMemo<TransactionQuery>(
     () => ({
       limit,
       offset,
@@ -39,42 +41,43 @@ export function useTransactionSummary(query?: TransactionQuery) {
   );
 
   const loadSummary = useCallback(async () => {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const requestSeq = ++requestSeqRef.current;
+
+    const signalRequester: AuthedRequester = (path, options) =>
+      authedRequest(path, { ...options, signal: controller.signal });
+
     try {
-      const data = await fetchTransactionSummary(memoizedQuery, authedRequest);
+      const data = await fetchTransactionSummary(memoizedQuery, signalRequester);
+      if (requestSeq !== requestSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       setSummary(data);
       setError(null);
+      setLoading(false);
     } catch (cause) {
+      if (requestSeq !== requestSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       setError(errorMessage(cause));
-    } finally {
       setLoading(false);
     }
   }, [authedRequest, memoizedQuery]);
 
   useEffect(() => {
-    let active = true;
-
-    fetchTransactionSummary(memoizedQuery, authedRequest)
-      .then((data) => {
-        if (!active) return;
-        setSummary(data);
-        setError(null);
-        setLoading(false);
-      })
-      .catch((cause: unknown) => {
-        if (!active) return;
-        setError(errorMessage(cause));
-        setLoading(false);
-      });
+    setLoading(true);
+    void loadSummary();
 
     return () => {
-      active = false;
+      abortControllerRef.current?.abort();
     };
-  }, [authedRequest, memoizedQuery, reloadKey]);
+  }, [loadSummary]);
 
   const reload = useCallback(async () => {
     setLoading(true);
     setError(null);
-    setReloadKey((key) => key + 1);
     await loadSummary();
   }, [loadSummary]);
 

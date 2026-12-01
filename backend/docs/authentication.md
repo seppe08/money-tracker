@@ -38,7 +38,12 @@ Rotating `JWT_SECRET` immediately invalidates every issued token.
 | `POST` | `/api/v1/auth/logout` | refresh token | Revoke that one session. Idempotent `204`. |
 | `POST` | `/api/v1/auth/logout-all` | access token | Revoke every session and invalidate every access token. `204`. |
 | `GET` | `/api/v1/users/me` | access token | Current user profile. |
+| `PATCH` | `/api/v1/users/me` | access token | Update display name and currency preference. |
+| `POST` | `/api/v1/users/me/password` | access token | Change password (validated for strength) and revoke all sessions. `204`. |
+| `DELETE` | `/api/v1/users/me` | access token | Password-confirmed account deletion. `204`. |
 | `GET/POST` | `/api/v1/transactions` | access token | List/create the current user's transactions. |
+| `GET` | `/api/v1/transactions/summary` | access token | Filtered income, expenses, balance, and count. |
+| `GET` | `/api/v1/transactions/categories` | access token | Distinct user transaction categories. |
 | `GET/PATCH/DELETE` | `/api/v1/transactions/{id}` | access token | Read/update/delete an owned transaction. |
 
 Send credentials as `Authorization: Bearer <access_token>`. Refresh/logout send
@@ -98,8 +103,8 @@ revocation for the "all devices" case.
 - Sliding-window per-IP limits on all `/auth/*` endpoints (`429` with
   `Retry-After`). The limiter is **in-process**; with multiple workers or
   instances, back it with Redis or enforce limits at the proxy/API gateway.
-- Passwords are 12–128 characters with no composition rules (length beats
-  forced symbols). Only Argon2 hashes are stored.
+- Passwords are 12–128 characters with common-password and minimum-diversity checks enforced on both registration and password changes (no composition rules). Only Argon2id hashes are stored.
+- Registration (`POST /api/v1/auth/register`) creates the user and initial refresh session atomically in a single commit.
 
 ## Client storage guidance (React Native / Expo)
 

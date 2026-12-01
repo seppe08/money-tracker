@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
+  type AuthedRequester,
   type BudgetListResponse,
   errorMessage,
   fetchBudgets,
@@ -12,45 +13,47 @@ export function useBudgets(month?: string) {
   const [data, setData] = useState<BudgetListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
+  const requestSeqRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const loadData = useCallback(async () => {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const requestSeq = ++requestSeqRef.current;
+
+    const signalRequester: AuthedRequester = (path, options) =>
+      authedRequest(path, { ...options, signal: controller.signal });
+
     try {
-      const result = await fetchBudgets(month, authedRequest);
+      const result = await fetchBudgets(month, signalRequester);
+      if (requestSeq !== requestSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       setData(result);
       setError(null);
+      setLoading(false);
     } catch (cause) {
+      if (requestSeq !== requestSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       setError(errorMessage(cause));
-    } finally {
       setLoading(false);
     }
   }, [authedRequest, month]);
 
   useEffect(() => {
-    let active = true;
-
-    fetchBudgets(month, authedRequest)
-      .then((result) => {
-        if (!active) return;
-        setData(result);
-        setError(null);
-        setLoading(false);
-      })
-      .catch((cause: unknown) => {
-        if (!active) return;
-        setError(errorMessage(cause));
-        setLoading(false);
-      });
+    setLoading(true);
+    void loadData();
 
     return () => {
-      active = false;
+      abortControllerRef.current?.abort();
     };
-  }, [authedRequest, month, reloadKey]);
+  }, [loadData]);
 
   const reload = useCallback(async () => {
     setLoading(true);
     setError(null);
-    setReloadKey((key) => key + 1);
     await loadData();
   }, [loadData]);
 

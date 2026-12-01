@@ -58,7 +58,12 @@ use, and are stored only as SHA-256 hashes.
 | `POST` | `/api/v1/auth/logout` | refresh token | Revoke one session |
 | `POST` | `/api/v1/auth/logout-all` | access token | Revoke every session |
 | `GET` | `/api/v1/users/me` | access token | Current user |
+| `PATCH` | `/api/v1/users/me` | access token | Update display name or currency |
+| `POST` | `/api/v1/users/me/password` | access token | Change password and revoke all sessions |
+| `DELETE` | `/api/v1/users/me` | access token | Delete account and cascade user data |
 | `GET`/`POST` | `/api/v1/transactions` | access token | List/create own transactions |
+| `GET` | `/api/v1/transactions/summary` | access token | Filtered SQL-aggregated totals |
+| `GET` | `/api/v1/transactions/categories` | access token | Distinct user categories |
 | `GET`/`PATCH`/`DELETE` | `/api/v1/transactions/{id}` | access token | Manage an owned transaction |
 
 Ownership comes from the verified token, never from request parameters. Another
@@ -74,6 +79,7 @@ client storage guidance, and the production security checklist.
 uv run pytest
 uv run ruff check .
 uv run ruff format --check .
+uv run mypy app
 ```
 
 ## Layout

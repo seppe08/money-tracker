@@ -23,7 +23,7 @@ import { useRecurringTransactions } from '@/hooks/useRecurringTransactions';
 import { useTransactions } from '@/hooks/useTransactions';
 import { useTransactionSummary } from '@/hooks/useTransactionSummary';
 import { colors, radius, spacing } from '@/theme/colors';
-import { formatMonthYear } from '@/utils/format';
+import { formatMonthYear, getMonthRange } from '@/utils/format';
 import {
   getTransactionRevision,
   subscribeTransactionCreated,
@@ -41,17 +41,15 @@ export default function HomeScreen() {
   const { from_date, to_date, monthLabel, isCurrentMonth } = useMemo(() => {
     const year = selectedDate.getFullYear();
     const month = selectedDate.getMonth(); // 0-indexed
-    const lastDay = new Date(year, month + 1, 0).getDate();
-    const mStr = String(month + 1).padStart(2, '0');
-    const lastDayStr = String(lastDay).padStart(2, '0');
+    const { from_date, to_date } = getMonthRange(year, month);
 
     const now = new Date();
     const isCurrent =
       now.getFullYear() === year && now.getMonth() === month;
 
     return {
-      from_date: `${year}-${mStr}-01`,
-      to_date: `${year}-${mStr}-${lastDayStr}`,
+      from_date,
+      to_date,
       monthLabel: formatMonthYear(selectedDate),
       isCurrentMonth: isCurrent,
     };
@@ -80,7 +78,7 @@ export default function HomeScreen() {
     () => ({
       from_date,
       to_date,
-      limit: 10,
+      limit: 5,
       sort: 'date_desc' as const,
     }),
     [from_date, to_date],

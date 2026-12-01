@@ -18,7 +18,7 @@
   * **Database Migrations**: Alembic 1.16+
   * **Password Hashing**: Argon2id via `pwdlib[argon2]` (OWASP recommended memory-hard hashing)
   * **Tokens & Sessions**: PyJWT 2.15+ (HS256 access tokens + rotating SHA-256 hashed refresh tokens)
-  * **Quality & Tests**: Pytest (49 unit/integration tests), Pytest-Asyncio, Pytest-Cov, Ruff, Mypy (strict)
+  * **Quality & Tests**: Pytest (79 unit/integration tests), Pytest-Asyncio, Pytest-Cov, Ruff, Mypy (strict)
 * **Frontend (`frontend/`)**:
   * **Framework & SDK**: React Native 0.88.1 on Expo SDK 58 (React 19.3.0)
   * **Routing**: Expo Router 58 (file-based navigation with `Stack.Protected` declarative route barriers)
@@ -46,9 +46,12 @@ money-tracker/
 │   │   │   ├── deps.py           # Dependencies (get_db, get_current_user, get_owned_transaction)
 │   │   │   ├── router.py         # Consolidated API v1 router
 │   │   │   └── routes/
+│   │   │       ├── analytics.py  # GET /analytics/categories, /analytics/monthly
 │   │   │       ├── auth.py       # POST /register, /login, /refresh, /logout, /logout-all
+│   │   │       ├── budgets.py    # Category budget CRUD and monthly spend tracking
 │   │   │       ├── health.py     # GET /health, /health/ready
-│   │   │       ├── transactions.py # CRUD, filtering, pagination, summary calculations, categories
+│   │   │       ├── recurring.py  # Recurring transaction rules CRUD and processing
+│   │   │       ├── transactions.py # CRUD, filtering, pagination, summary, categories, CSV export/import
 │   │   │       └── users.py      # Profile retrieval, updates, password change, account deletion
 │   │   ├── core/
 │   │   │   ├── config.py         # Settings class (Pydantic BaseSettings, env validation)
@@ -60,37 +63,53 @@ money-tracker/
 │   │   │   ├── base.py           # DeclarativeBase with TimestampMixin & utcnow helper
 │   │   │   └── session.py        # Async engine, sessionmaker, and get_db dependency
 │   │   ├── models/
-│   │   │   ├── user.py           # User & RefreshSession SQLAlchemy models
-│   │   │   └── transaction.py    # Transaction SQLAlchemy model
+│   │   │   ├── budget.py         # Budget SQLAlchemy model
+│   │   │   ├── recurring.py      # RecurringTransaction SQLAlchemy model
+│   │   │   ├── transaction.py    # Transaction SQLAlchemy model
+│   │   │   └── user.py           # User & RefreshSession SQLAlchemy models
 │   │   ├── schemas/
-│   │   │   ├── auth.py           # Auth request/response DTOs & password validators
-│   │   │   ├── transaction.py    # Transaction CRUD, list, and summary DTOs
+│   │   │   ├── analytics.py      # Category & monthly analytics DTOs
+│   │   │   ├── auth.py           # Auth request/response DTOs
+│   │   │   ├── budget.py         # Budget CRUD & spend progress DTOs
+│   │   │   ├── recurring.py      # Recurring transaction rule & process DTOs
+│   │   │   ├── transaction.py    # Transaction CRUD, list, summary & CSV import DTOs
 │   │   │   └── user.py           # User profile, password change, and deletion DTOs
 │   │   ├── services/
 │   │   │   └── auth.py           # Business logic for auth, token rotation & revocation
 │   │   └── main.py               # FastAPI app factory, middleware pipeline, lifespan
-│   ├── migrations/               # Alembic configuration & migration versions (0001_initial.py)
-│   ├── tests/                    # 49 Pytest test cases covering auth, transactions, security, and users
+│   ├── migrations/               # Alembic migrations (0001_initial, 0002_budgets, 0003_recurring_transactions)
+│   ├── tests/                    # Pytest suite covering auth, transactions, CSV, budgets, recurring, analytics, security, users
 │   └── pyproject.toml            # Backend dependencies, ruff, mypy, and pytest configs
 └── frontend/                     # Expo / React Native mobile & web app
+    ├── scripts/run-tests.mjs     # Node test runner (--experimental-strip-types)
     ├── src/
+    │   ├── __tests__/            # Unit tests (client, export, form-validation, format, monthly)
     │   ├── api/
     │   │   ├── api-url.ts        # Dynamic host discovery (Expo LAN IP, Android 10.0.2.2, Web, or ENV)
-    │   │   └── client.ts         # Strongly typed API client, ApiError class, request wrapper
+    │   │   ├── client.ts         # Strongly typed API client and endpoint bindings
+    │   │   └── errors.ts         # ApiError, errorMessage, buildQueryString, buildRequestUrl
     │   ├── app/                  # Expo Router file-based screens
     │   │   ├── _layout.tsx       # Root layout, splash screen controller, Stack.Protected routing
     │   │   ├── login.tsx         # Sign-in screen with API health status pill
     │   │   ├── register.tsx      # Sign-up screen with client validation
     │   │   └── (app)/            # Authenticated route group
-    │   │       ├── _layout.tsx   # Authenticated stack navigator
-    │   │       └── index.tsx     # Home dashboard (balance card, recent activity list, pull-to-refresh)
+    │   │       ├── _layout.tsx   # Authenticated stack navigator (screens + modals)
+    │   │       ├── index.tsx     # Monthly dashboard (balance card, analytics, budgets, recurring, recent activity)
+    │   │       ├── transactions.tsx # Search, kind/category/date filters, CSV export, infinite scroll FlatList
+    │   │       ├── add.tsx       # Create transaction modal
+    │   │       ├── profile.tsx   # Profile, currency, password change, logout-all, delete account
+    │   │       └── transaction/[id].tsx # Edit / delete transaction modal
     │   ├── auth/
     │   │   ├── AuthContext.tsx   # Session management, silent restore, auto-refresh on 401, sign-out
     │   │   └── token-storage.ts  # SecureStore wrapper (iOS Keychain/Android Keystore) with web memory fallback
-    │   ├── components/           # Reusable UI component library (FormField, PrimaryButton, etc.)
-    │   ├── hooks/                # Custom React hooks (useTransactions, useApiHealth)
+    │   ├── components/           # Reusable UI components (BudgetTracker, CategoryBreakdown, RecurringTransactionsTracker, TransactionForm, etc.)
+    │   ├── hooks/                # Custom React hooks (useTransactions, useTransactionSummary, useBudgets, useCategoryAnalytics, useRecurringTransactions, useApiHealth)
     │   ├── theme/colors.ts       # Dark theme color tokens, border radius, spacing constants
-    │   └── utils/format.ts       # Currency formatter (Intl.NumberFormat) and ISO date formatter
+    │   └── utils/
+    │       ├── export.ts         # Cross-platform CSV download/share helper
+    │       ├── format.ts         # Currency formatter (Intl.NumberFormat), date formatters, getMonthRange
+    │       ├── transaction-events.ts # Lightweight cross-screen transaction change event bus
+    │       └── validation.ts     # Shared transaction form field validators
     ├── app.json                  # Expo config, schemes, splash screen, plugins
     ├── package.json              # Frontend dependencies and npm scripts
     └── AGENTS.md                 # Expo SDK 58 instructions & rules
@@ -145,7 +164,7 @@ class Transaction(TimestampMixin, Base):
     description: Mapped[str] = mapped_column(String(200))
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))  # Positive = income, Negative = expense
     category: Mapped[str | None] = mapped_column(String(50), default=None)
-    occurred_on: Mapped[date] = mapped_column(Date, default=date.today)
+    occurred_on: Mapped[date] = mapped_column(Date, default=lambda: datetime.now(UTC).date())
 ```
 
 #### 4. `budgets` Table (`backend/app/models/budget.py`)
@@ -213,14 +232,14 @@ class RecurringTransaction(TimestampMixin, Base):
 | `POST` | `/api/v1/auth/logout-all` | Bearer Token | Bumps `user.token_version` and revokes all active refresh sessions (204). |
 | `GET` | `/api/v1/users/me` | Bearer Token | Current user profile (`UserRead`). |
 | `PATCH` | `/api/v1/users/me` | Bearer Token | **Body**: `{"display_name": "...", "currency": "..."}`. Updates profile (200). |
-| `POST` | `/api/v1/users/me/password` | Bearer Token | **Body**: `{"current_password", "new_password"}`. Revokes all sessions (204). |
+| `POST` | `/api/v1/users/me/password` | Bearer Token | **Body**: `{"current_password", "new_password"}` (validated for strength). Revokes all sessions (204). |
 | `DELETE` | `/api/v1/users/me` | Bearer Token | **Body**: `{"password"}`. Deletes user account and cascades all data (204). |
 | `GET` | `/api/v1/transactions` | Bearer Token | **Query**: `limit` (default 20), `offset`, `search`, `category`, `kind` (`income`\|`expense`), `from_date`, `to_date`, `sort` (`date_desc`\|`date_asc`\|`amount_desc`\|`amount_asc`).<br>**Header**: `X-Total-Count`<br>**Response (200)**: `{"items": [...], "total": int, "limit": int, "offset": int}`. |
-| `POST` | `/api/v1/transactions` | Bearer Token | **Body**: `{"description", "amount", "category", "occurred_on"}`.<br>**Response (201)**: Created `TransactionRead` with `Location` header. |
+| `POST` | `/api/v1/transactions` | Bearer Token | **Body**: `{"description", "amount", "category", "occurred_on"}`.<br>**Response (201)**: Created `TransactionRead` with `Location: /api/v1/transactions/{id}` header. |
 | `GET` | `/api/v1/transactions/summary` | Bearer Token | **Query**: Same filters as list.<br>**Response (200)**: `{"balance", "income", "expenses", "count", "currency"}` computed at database level. |
 | `GET` | `/api/v1/transactions/categories` | Bearer Token | **Response (200)**: Distinct user categories `["Food", "Salary", ...]`. |
 | `GET` | `/api/v1/transactions/{id}` | Bearer Token | Reads owned transaction. 404 if missing, 403 if owned by another user. |
-| `PATCH` | `/api/v1/transactions/{id}` | Bearer Token | Updates owned transaction description, amount, category, or date. |
+| `PATCH` | `/api/v1/transactions/{id}` | Bearer Token | Updates owned transaction description, amount, category (`null` allowed to clear), or date (`null` rejected with 422 on non-nullable fields). |
 | `DELETE`| `/api/v1/transactions/{id}` | Bearer Token | Deletes owned transaction (204). |
 | `GET` | `/api/v1/analytics/categories` | Bearer Token | **Query**: `from_date`, `to_date`.<br>**Response (200)**: `{"items": [{"category", "amount", "count", "percentage"}], "total_expenses", "currency"}`. |
 | `GET` | `/api/v1/analytics/monthly` | Bearer Token | **Query**: `months` (1–24, default 6).<br>**Response (200)**: `{"items": [{"month", "label", "income", "expenses", "net"}], "currency"}`. |
@@ -283,9 +302,14 @@ The client automatically discovers the backend host without hardcoding:
   * `primary`: `#3DDC97` (emerald green) | `danger`: `#FF6B6B` (rose red) | `warning`: `#FFC857`
   * `radius`: `sm: 8, md: 12, lg: 20` | `spacing`: `xs: 4, sm: 8, md: 16, lg: 24, xl: 32`
 * **Reusable Components (`src/components/`)**:
-  * `FormField`: Styled input with floating label, active focus border, and secure entry toggle.
+  * `FormField`: Styled input with label, active focus border, and placeholder styling.
+  * `DateInput`: Platform-aware date input (`<input type="date">` on web; `YYYY-MM-DD` `TextInput` on native).
+  * `TransactionForm`: Shared create/edit transaction form with income/expense toggle, client validation, and category suggestion chips.
   * `PrimaryButton`: Touchable CTA with disabled styling and activity spinner during submissions.
   * `BalanceCard`: Displays total balance, income, and expenses with divider.
+  * `BudgetTracker`: Monthly category budget progress tracker with threshold status colors and inline budget management.
+  * `CategoryBreakdown`: Visual category spending breakdown widget.
+  * `RecurringTransactionsTracker`: Recurring transaction rules list with frequency badges, due indicators, pause/resume, and process-due action.
   * `TransactionRow`: Formatted row displaying description, category, formatted date, and colored amount.
   * `ApiStatusPill`: Real-time backend status badge showing online/offline status with manual ping.
   * `FormError`: Consistent warning banner for API and client validation errors.
@@ -294,39 +318,33 @@ The client automatically discovers the backend host without hardcoding:
 
 ## 5. Current Codebase Nuances & Integration Notes
 
-1. **Transaction List Shape**: `GET /api/v1/transactions` returns `{ items: Transaction[], total, limit, offset }`. In `src/hooks/useTransactions.ts`, extract `data.items` when setting transaction arrays.
-2. **Server Summary Hookup**: `HomeScreen` currently calculates totals client-side from the initial slice of transactions in memory. The backend already provides `GET /api/v1/transactions/summary` which computes correct aggregates across all transactions in SQL. Wiring `BalanceCard` to `/summary` will guarantee true totals.
-3. **Strict Ownership Rule**: Ownership must ALWAYS be resolved from `current_user.id` at the database query level. Never trust a `user_id` passed in request bodies or query params.
+1. **Transaction List & Server Summary**: `GET /api/v1/transactions` returns `{ items: Transaction[], total, limit, offset }`, unpacked by `useTransactions` and `TransactionsScreen`. `HomeScreen` uses `useTransactionSummary` (`GET /api/v1/transactions/summary`) scoped to the selected month for accurate SQL-aggregated totals.
+2. **Strict Ownership Rule**: Ownership must ALWAYS be resolved from `current_user.id` at the database query level. Never trust a `user_id` passed in request bodies or query params.
+3. **Web Refresh Token & Rate Limiting**: On Web, refresh tokens stay in memory (a page reload requires signing in again). On the backend, `SlidingWindowRateLimiter` is in-process; multi-worker deployments should back it with Redis.
+4. **Native Date Picker**: `DateInput` uses `<input type="date">` on web and a `YYYY-MM-DD` `TextInput` on iOS/Android.
 
 ---
 
-## 6. What Can Be Done (Prioritized Roadmap)
+## 6. Implemented & Planned Roadmap
 
 ### ✅ Tier 1: Frontend User Experience (COMPLETED)
 1. **"Add Transaction" Modal & Flow**:
    * FAB (`+`) on `HomeScreen` navigating to `/add`.
    * `TransactionForm` component with amount, segmented income/expense toggle, description, category suggestions, and date inputs.
-   * Successfully wired to `POST /api/v1/transactions`.
+   * Wired to `POST /api/v1/transactions`.
 2. **Edit & Delete Transaction Actions**:
    * Tap `TransactionRow` opens `/transaction/[id]`.
-   * Form supports update (`PATCH /api/v1/transactions/{id}`) and deletion (`DELETE /api/v1/transactions/{id}`) with confirmation alerts.
+   * Form supports partial updates (`PATCH /api/v1/transactions/{id}`) and deletion (`DELETE /api/v1/transactions/{id}`) with confirmation alerts.
 3. **Filter & Search Bar**:
-   * Search input with 300ms debounce.
-   * Category filter chips populated from user categories.
-   * Kind filter toggle (`All`, `Income`, `Expense`).
-   * Date range selection (`from_date`, `to_date`).
-   * Sort order selector (`date_desc`, `date_asc`, `amount_desc`, `amount_asc`).
+   * Search input with 300ms debounce, category filter chips, kind toggle (`All`, `Income`, `Expense`), and date range selection (`from_date`, `to_date`).
 4. **Infinite Scroll Pagination**:
    * `FlatList` with `onEndReached` fetching subsequent pages via `offset` and `limit` (`PAGE_SIZE = 50`).
 5. **Connect Server-Side Summary**:
    * `BalanceCard` on `HomeScreen` hooked directly to SQL-aggregate `GET /api/v1/transactions/summary`.
 6. **User Profile & Settings Screen**:
-   * Profile screen at `/profile` supporting display name and currency updates (`PATCH /api/v1/users/me`).
-   * Password change form (`POST /api/v1/users/me/password`).
-   * "Sign Out of All Devices" action (`POST /api/v1/auth/logout-all`).
-   * "Delete Account" action (`DELETE /api/v1/users/me`).
+   * Profile screen at `/profile` supporting display name and currency updates (`PATCH /api/v1/users/me`), password change (`POST /api/v1/users/me/password`), "Sign Out of All Devices" (`POST /api/v1/auth/logout-all`), and "Delete Account" (`DELETE /api/v1/users/me`).
 7. **Frontend Test Suite**:
-   * Unit test suite running with Node test runner (`scripts/run-tests.mjs`) covering API errors, currency/date formatters, monthly view date ranges, and form input validation.
+   * Unit test suite running with Node test runner (`scripts/run-tests.mjs`, 45 tests across 13 suites) covering API errors/URL building, CSV export helpers, currency/date formatters, monthly view date ranges, and form input validation.
 
 ---
 
@@ -373,8 +391,8 @@ The client automatically discovers the backend host without hardcoding:
 npm run dev:backend       # Start FastAPI server on 0.0.0.0:8000
 npm run dev:frontend      # Start Expo React Native dev server
 npm run test              # Run backend pytest + frontend tests
-npm run test:backend      # Run backend pytest (49 tests)
-npm run test:frontend     # Run frontend Jest tests
+npm run test:backend      # Run backend pytest (79 tests)
+npm run test:frontend     # Run frontend Node test runner (scripts/run-tests.mjs, 45 tests)
 npm run lint              # Run ruff check, mypy, and ESLint
 npm run typecheck         # Run TypeScript check (tsc --noEmit)
 npm run format            # Auto-format Python backend code

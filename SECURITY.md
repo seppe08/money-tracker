@@ -43,7 +43,7 @@ Out of scope:
 ## Security design
 
 The authentication model, token lifecycle, threat model, and production
-checklist are documented in [docs/SECURITY.md](docs/SECURITY.md) and
+checklist are documented in [README.md](README.md) and
 [backend/docs/authentication.md](backend/docs/authentication.md).
 
 ## Automated checks

@@ -121,3 +121,15 @@ async def test_common_password_is_rejected(client: AsyncClient) -> None:
         },
     )
     assert response.status_code == 422
+
+
+async def test_change_password_rejects_weak_password(client: AsyncClient) -> None:
+    user = await register(client, email="weak-change@example.com")
+
+    for weak in ("passwordpassword", "aaaaaaaaaaaa"):
+        response = await client.post(
+            "/api/v1/users/me/password",
+            json={"current_password": PASSWORD, "new_password": weak},
+            headers=bearer(user["access_token"]),
+        )
+        assert response.status_code == 422

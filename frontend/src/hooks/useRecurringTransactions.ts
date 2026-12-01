@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
+  type AuthedRequester,
   errorMessage,
   fetchRecurringTransactions,
   processRecurringRequest,
@@ -14,45 +15,47 @@ export function useRecurringTransactions(isActive?: boolean) {
   const [items, setItems] = useState<RecurringTransaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
+  const requestSeqRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const loadData = useCallback(async () => {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const requestSeq = ++requestSeqRef.current;
+
+    const signalRequester: AuthedRequester = (path, options) =>
+      authedRequest(path, { ...options, signal: controller.signal });
+
     try {
-      const result = await fetchRecurringTransactions(isActive, authedRequest);
+      const result = await fetchRecurringTransactions(isActive, signalRequester);
+      if (requestSeq !== requestSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       setItems(result);
       setError(null);
+      setLoading(false);
     } catch (cause) {
+      if (requestSeq !== requestSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       setError(errorMessage(cause));
-    } finally {
       setLoading(false);
     }
   }, [authedRequest, isActive]);
 
   useEffect(() => {
-    let active = true;
-
-    fetchRecurringTransactions(isActive, authedRequest)
-      .then((result) => {
-        if (!active) return;
-        setItems(result);
-        setError(null);
-        setLoading(false);
-      })
-      .catch((cause: unknown) => {
-        if (!active) return;
-        setError(errorMessage(cause));
-        setLoading(false);
-      });
+    setLoading(true);
+    void loadData();
 
     return () => {
-      active = false;
+      abortControllerRef.current?.abort();
     };
-  }, [authedRequest, isActive, reloadKey]);
+  }, [loadData]);
 
   const reload = useCallback(async () => {
     setLoading(true);
     setError(null);
-    setReloadKey((k) => k + 1);
     await loadData();
   }, [loadData]);
 

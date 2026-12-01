@@ -1,17 +1,7 @@
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 
-function getMonthRange(year: number, month: number) {
-  // month is 0-indexed (0 = Jan, 11 = Dec)
-  const lastDay = new Date(year, month + 1, 0).getDate();
-  const mStr = String(month + 1).padStart(2, '0');
-  const lastDayStr = String(lastDay).padStart(2, '0');
-  return {
-    from_date: `${year}-${mStr}-01`,
-    to_date: `${year}-${mStr}-${lastDayStr}`,
-    daysInMonth: lastDay,
-  };
-}
+import { getMonthRange } from '../utils/format.ts';
 
 describe('Monthly View Date Calculations', () => {
   test('calculates correct range for 31-day month (e.g., January)', () => {

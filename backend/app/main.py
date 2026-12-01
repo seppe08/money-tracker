@@ -74,8 +74,8 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # Execution order is the reverse of registration: TrustedHost -> request
-    # context -> CORS -> body limit -> security headers -> routes.
+    # Execution order is the reverse of registration: request context ->
+    # TrustedHost -> CORS -> body limit -> security headers -> routes.
     app.add_middleware(
         SecurityHeadersMiddleware,
         enabled=settings.security_headers_enabled,
@@ -96,11 +96,11 @@ def create_app() -> FastAPI:
         expose_headers=["X-Request-ID", "X-Total-Count"],
         max_age=600,
     )
-    app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         TrustedHostMiddleware,
         allowed_hosts=settings.trusted_hosts,
     )
+    app.add_middleware(RequestContextMiddleware)
 
     app.include_router(api_router, prefix=settings.api_v1_prefix)
 

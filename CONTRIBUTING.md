@@ -23,8 +23,9 @@ npm install
 npm start
 ```
 
-See the [development guide](docs/DEVELOPMENT.md) for the full workflow,
-including database migrations and the Expo web build.
+See [README.md](README.md), [backend/README.md](backend/README.md), and
+[frontend/README.md](frontend/README.md) for the full workflow, including
+database migrations and the Expo web build.
 
 ## Branching model
 
@@ -75,7 +76,7 @@ Before opening a pull request:
 
 - [ ] `make lint` and `make test` pass locally.
 - [ ] New behaviour has tests (backend: `pytest`; frontend: `npm test`).
-- [ ] Public API changes are reflected in `docs/API.md` and the OpenAPI schema.
+- [ ] Public API changes are reflected in [README.md](README.md) and the OpenAPI schema.
 - [ ] Security-sensitive changes are noted in the pull request description.
 - [ ] No secrets, tokens, database files, or `.env` files are committed.
 - [ ] Screenshots or a short recording are attached for UI changes.

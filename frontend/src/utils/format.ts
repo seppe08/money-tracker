@@ -42,3 +42,19 @@ const monthYearFormatter = new Intl.DateTimeFormat('en-US', {
 export function formatMonthYear(date: Date): string {
   return monthYearFormatter.format(date);
 }
+
+export function getMonthRange(year: number, month: number): {
+  from_date: string;
+  to_date: string;
+  daysInMonth: number;
+} {
+  // month is 0-indexed (0 = Jan, 11 = Dec)
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const mStr = String(month + 1).padStart(2, '0');
+  const lastDayStr = String(daysInMonth).padStart(2, '0');
+  return {
+    from_date: `${year}-${mStr}-01`,
+    to_date: `${year}-${mStr}-${lastDayStr}`,
+    daysInMonth,
+  };
+}

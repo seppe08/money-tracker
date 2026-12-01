@@ -103,3 +103,29 @@ async def test_missing_transaction_returns_404(client: AsyncClient) -> None:
         headers=bearer(alice["access_token"]),
     )
     assert response.status_code == 404
+
+
+async def test_update_rejects_null_required_fields(client: AsyncClient) -> None:
+    alice = await register(client, email="null-update@example.com")
+    transaction = await create_transaction(client, alice["access_token"])
+    path = f"/api/v1/transactions/{transaction['id']}"
+
+    for field in ("description", "amount", "occurred_on"):
+        response = await client.patch(
+            path,
+            json={field: None},
+            headers=bearer(alice["access_token"]),
+        )
+        assert response.status_code == 422
+
+
+async def test_create_transaction_sets_api_v1_location_header(client: AsyncClient) -> None:
+    alice = await register(client, email="location@example.com")
+    response = await client.post(
+        "/api/v1/transactions",
+        json={"description": "Tea", "amount": "-3.50"},
+        headers=bearer(alice["access_token"]),
+    )
+    assert response.status_code == 201
+    created = response.json()
+    assert response.headers["location"] == f"/api/v1/transactions/{created['id']}"

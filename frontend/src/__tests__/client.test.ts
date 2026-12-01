@@ -1,7 +1,12 @@
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ApiError, buildQueryString, errorMessage } from '../api/errors.ts';
+import {
+  ApiError,
+  buildQueryString,
+  buildRequestUrl,
+  errorMessage,
+} from '../api/errors.ts';
 
 describe('ApiError', () => {
   test('creates an instance with status and message', () => {
@@ -54,5 +59,35 @@ describe('buildQueryString', () => {
     assert.ok(qs.includes('limit=10'));
     assert.ok(qs.includes('search=coffee'));
     assert.ok(!qs.includes('category'));
+  });
+});
+
+describe('buildRequestUrl', () => {
+  test('builds URL with a single question mark when query params are present', () => {
+    const url = buildRequestUrl('http://localhost:8000', '/api/v1/transactions', {
+      from_date: '2026-12-01',
+      to_date: '2026-12-31',
+      limit: 5,
+      search: undefined,
+    });
+    assert.strictEqual(
+      url,
+      'http://localhost:8000/api/v1/transactions?from_date=2026-12-01&to_date=2026-12-31&limit=5',
+    );
+    assert.ok(!url.includes('??'));
+  });
+
+  test('omits question mark when query is empty or omitted', () => {
+    assert.strictEqual(
+      buildRequestUrl('http://localhost:8000', '/api/v1/health'),
+      'http://localhost:8000/api/v1/health',
+    );
+    assert.strictEqual(
+      buildRequestUrl('http://localhost:8000', '/api/v1/transactions', {
+        search: '',
+        category: null,
+      }),
+      'http://localhost:8000/api/v1/transactions',
+    );
   });
 });

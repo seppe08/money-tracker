@@ -1,5 +1,5 @@
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from sqlalchemy import Date, ForeignKey, Index, Numeric, String, Uuid
@@ -25,7 +25,7 @@ class Transaction(TimestampMixin, Base):
     description: Mapped[str] = mapped_column(String(200))
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     category: Mapped[str | None] = mapped_column(String(50), default=None)
-    occurred_on: Mapped[date] = mapped_column(Date, default=date.today)
+    occurred_on: Mapped[date] = mapped_column(Date, default=lambda: datetime.now(UTC).date())
 
 
 __all__ = ["Transaction"]

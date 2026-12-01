@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
+  type AuthedRequester,
   type CategoryAnalyticsResponse,
   errorMessage,
   fetchCategoryAnalytics,
@@ -12,7 +13,8 @@ export function useCategoryAnalytics(query?: { from_date?: string; to_date?: str
   const [data, setData] = useState<CategoryAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
+  const requestSeqRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const from_date = query?.from_date;
   const to_date = query?.to_date;
@@ -23,42 +25,43 @@ export function useCategoryAnalytics(query?: { from_date?: string; to_date?: str
   );
 
   const loadData = useCallback(async () => {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const requestSeq = ++requestSeqRef.current;
+
+    const signalRequester: AuthedRequester = (path, options) =>
+      authedRequest(path, { ...options, signal: controller.signal });
+
     try {
-      const result = await fetchCategoryAnalytics(memoizedQuery, authedRequest);
+      const result = await fetchCategoryAnalytics(memoizedQuery, signalRequester);
+      if (requestSeq !== requestSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       setData(result);
       setError(null);
+      setLoading(false);
     } catch (cause) {
+      if (requestSeq !== requestSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       setError(errorMessage(cause));
-    } finally {
       setLoading(false);
     }
   }, [authedRequest, memoizedQuery]);
 
   useEffect(() => {
-    let active = true;
-
-    fetchCategoryAnalytics(memoizedQuery, authedRequest)
-      .then((result) => {
-        if (!active) return;
-        setData(result);
-        setError(null);
-        setLoading(false);
-      })
-      .catch((cause: unknown) => {
-        if (!active) return;
-        setError(errorMessage(cause));
-        setLoading(false);
-      });
+    setLoading(true);
+    void loadData();
 
     return () => {
-      active = false;
+      abortControllerRef.current?.abort();
     };
-  }, [authedRequest, memoizedQuery, reloadKey]);
+  }, [loadData]);
 
   const reload = useCallback(async () => {
     setLoading(true);
     setError(null);
-    setReloadKey((key) => key + 1);
     await loadData();
   }, [loadData]);
 

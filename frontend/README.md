@@ -79,20 +79,24 @@ npm run web      # browser
 ```sh
 npm run lint       # ESLint (expo lint)
 npm run typecheck  # tsc --noEmit
+npm test           # Node test runner (scripts/run-tests.mjs)
 ```
 
 ## Structure
 
 ```
+scripts/
+  run-tests.mjs # Node test runner (--experimental-strip-types)
 src/
+  __tests__/    # Unit tests (client, format, monthly range helpers)
   app/          # Expo Router routes
-    (app)/      # Protected screens (home)
+    (app)/      # Protected screens (home, transactions, add, profile, transaction/[id])
     login.tsx   # Sign-in screen
     register.tsx
-  api/          # Backend client and types
+  api/          # Backend client, error/query helpers, and types
   auth/         # Auth context and secure token storage
   components/   # Reusable UI components
-  hooks/        # Data fetching hooks
+  hooks/        # Data fetching hooks (useTransactions, useTransactionSummary, useApiHealth)
   theme/        # Colors, spacing, radii
-  utils/        # Formatting helpers
+  utils/        # Formatting helpers and transaction event bus
 ```
