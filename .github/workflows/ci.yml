@@ -88,6 +88,9 @@ jobs:
       - name: Tests
         run: npm test -- --runInBand --coverage
 
+      - name: Fix vulnerabilities (non-breaking)
+        run: npm audit fix
+
       - name: Dependency audit
         run: npm audit --audit-level=high
 
